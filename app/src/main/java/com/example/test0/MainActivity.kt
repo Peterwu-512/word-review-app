@@ -10,6 +10,9 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.example.test0.entity.ReviewPlan
 import com.example.test0.repository.WordRepository
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
     private lateinit var tvInfo: TextView
@@ -119,8 +122,10 @@ class MainActivity : AppCompatActivity() {
         if (WordRepository.planList.isEmpty()) {
             sb.append("暂无复习计划\n")
         } else {
+            val sdf = SimpleDateFormat("HH:mm:ss", Locale.US)
             WordRepository.planList.forEach {
-                sb.append("rid:${it.rid} wid:${it.wordId} stage:${it.stage}\n")
+                val timeStr = if(it.lastReviewTime == 0L) "未复习" else sdf.format(Date(it.lastReviewTime))
+                sb.append("rid:${it.rid} wid:${it.wordId} stage:${it.stage} lastReview:$timeStr\n")
             }
         }
         tvInfo.text = sb.toString()
