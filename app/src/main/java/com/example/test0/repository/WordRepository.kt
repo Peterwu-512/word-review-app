@@ -16,4 +16,18 @@ object WordRepository {
     fun addPlan(plan:ReviewPlan){
         planList.add(plan)
     }
+
+    //==== v1.4 新增：删除单词 + 级联删除复习计划 ====
+    fun deleteWord(wordId:Long){
+        wordList.removeAll { it.id == wordId }
+        planList.removeAll { it.wordId == wordId }
+    }
+
+    fun getReadyPlan():ReviewPlan?{
+        val now = System.currentTimeMillis()
+        return planList.firstOrNull { now >= it.nextReviewTime }
+    }
+    fun findWord(wid:Long):Word?{
+        return wordList.firstOrNull { it.id == wid }
+    }
 }

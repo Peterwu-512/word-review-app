@@ -8,6 +8,8 @@ import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import com.example.test0.entity.ReviewPlan
+import com.example.test0.repository.WordRepository
 
 class MainActivity : AppCompatActivity() {
     private lateinit var tvInfo: TextView
@@ -23,7 +25,6 @@ class MainActivity : AppCompatActivity() {
             handler.postDelayed(this,1000)
         }
     }
-    // 加锁标记：是否已经有弹窗正在显示
     private var isShowingDialog = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,7 +41,13 @@ class MainActivity : AppCompatActivity() {
             val en = etEn.text.toString().trim()
             val cn = etCn.text.toString().trim()
             if(en.isNotEmpty() && cn.isNotEmpty()){
-                WordRepo.addWord(en, cn)
+                val newWord = WordRepository.addWord(en, cn)
+                val firstPlan = ReviewPlan(
+                    wordId = newWord.id,
+                    nextReviewTime = System.currentTimeMillis() + 5000
+                )
+                WordRepository.addPlan(firstPlan)
+
                 etEn.text.clear()
                 etCn.text.clear()
                 showData()
@@ -54,23 +61,37 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkReview(){
-        // 如果弹窗正在显示，直接跳过，不再生成新弹窗
         if(isShowingDialog) return
-
-        val rec = WordRepo.getReadyReview()
-        rec?.let {
-            val word = WordRepo.findWord(it.wid)
+        val plan = WordRepository.getReadyPlan()
+        plan?.let {
+            val word = WordRepository.findWord(it.wordId)
             word?.let { w->
                 isShowingDialog = true
                 AlertDialog.Builder(this)
                     .setTitle("复习单词")
-                    .setMessage("英文：${w.en}\n释义：${w.cn}")
+                    .setMessage("英文：${w.english}\n释义：${w.explain}")
                     .setPositiveButton("完成复习"){_,_->
-                        WordRepo.resetRecordTime(it)
+                        val idx = WordRepository.planList.indexOf(it)
+                        if(idx != -1){
+                            WordRepository.planList[idx] = it.copy(
+                                nextReviewTime = System.currentTimeMillis() + 5000,
+                                lastReviewTime = System.currentTimeMillis()
+                            )
+                        }
                         showData()
                         isShowingDialog = false
                     }
-                    .setCancelable(false) // 禁止点空白关闭，防止标记卡死
+                    .setNegativeButton("跳过"){_,_->
+                        val idx = WordRepository.planList.indexOf(it)
+                        if(idx != -1){
+                            WordRepository.planList[idx] = it.copy(
+                                nextReviewTime = System.currentTimeMillis() + 5000
+                            )
+                        }
+                        showData()
+                        isShowingDialog = false
+                    }
+                    .setCancelable(false)
                     .show()
             }
         }
@@ -79,12 +100,20 @@ class MainActivity : AppCompatActivity() {
     private fun showData(){
         val sb = StringBuilder()
         sb.append("====单词列表====\n")
-        WordRepo.wordList.forEach {
-            sb.append("${it.id}: ${it.en} | ${it.cn}\n")
+        if(WordRepository.wordList.isEmpty()){
+            sb.append("暂无单词\n")
+        }else{
+            WordRepository.wordList.forEach {
+                sb.append("${it.id}: ${it.english} | ${it.explain}\n")
+            }
         }
-        sb.append("\n====复习记录====\n")
-        WordRepo.recordList.forEach {
-            sb.append("rid:${it.rid} wid:${it.wid} 间隔:${it.interval}ms\n")
+        sb.append("\n====复习计划====\n")
+        if(WordRepository.planList.isEmpty()){
+            sb.append("暂无复习计划\n")
+        }else{
+            WordRepository.planList.forEach {
+                sb.append("rid:${it.rid} wid:${it.wordId} stage:${it.stage}\n")
+            }
         }
         tvInfo.text = sb.toString()
     }
