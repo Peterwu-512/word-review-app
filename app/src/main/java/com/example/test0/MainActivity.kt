@@ -17,12 +17,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etCn: EditText
     private lateinit var btnAdd: Button
     private lateinit var btnRefresh: Button
+    private lateinit var btnDelLast: Button
 
     private val handler = Handler(Looper.getMainLooper())
     private val checkTask = object : Runnable {
         override fun run() {
             checkReview()
-            handler.postDelayed(this,1000)
+            handler.postDelayed(this, 1000)
         }
     }
     private var isShowingDialog = false
@@ -31,86 +32,93 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        tvInfo = findViewById<TextView>(R.id.tvInfo)
-        etEn = findViewById<EditText>(R.id.etEn)
-        etCn = findViewById<EditText>(R.id.etCn)
-        btnAdd = findViewById<Button>(R.id.btnAdd)
-        btnRefresh = findViewById<Button>(R.id.btnRefresh)
+        tvInfo = findViewById(R.id.tvInfo)
+        etEn = findViewById(R.id.etEn)
+        etCn = findViewById(R.id.etCn)
+        btnAdd = findViewById(R.id.btnAdd)
+        btnRefresh = findViewById(R.id.btnRefresh)
+        btnDelLast = findViewById(R.id.btnDelLast)
 
         btnAdd.setOnClickListener {
             val en = etEn.text.toString().trim()
             val cn = etCn.text.toString().trim()
-            if(en.isNotEmpty() && cn.isNotEmpty()){
+            if (en.isNotEmpty() && cn.isNotEmpty()) {
                 val newWord = WordRepository.addWord(en, cn)
                 val firstPlan = ReviewPlan(
                     wordId = newWord.id,
                     nextReviewTime = System.currentTimeMillis() + 5000
                 )
                 WordRepository.addPlan(firstPlan)
-
                 etEn.text.clear()
                 etCn.text.clear()
                 showData()
             }
         }
+
         btnRefresh.setOnClickListener {
             showData()
         }
+
+        btnDelLast.setOnClickListener {
+            if (WordRepository.wordList.isNotEmpty()) {
+                val lastWord = WordRepository.wordList.last()
+                WordRepository.deleteWord(lastWord.id)
+                showData()
+            }
+        }
+
         showData()
         handler.post(checkTask)
     }
 
-    private fun checkReview(){
-        if(isShowingDialog) return
-        val plan = WordRepository.getReadyPlan()
-        plan?.let {
-            val word = WordRepository.findWord(it.wordId)
-            word?.let { w->
-                isShowingDialog = true
-                AlertDialog.Builder(this)
-                    .setTitle("复习单词")
-                    .setMessage("英文：${w.english}\n释义：${w.explain}")
-                    .setPositiveButton("完成复习"){_,_->
-                        val idx = WordRepository.planList.indexOf(it)
-                        if(idx != -1){
-                            WordRepository.planList[idx] = it.copy(
-                                nextReviewTime = System.currentTimeMillis() + 5000,
-                                lastReviewTime = System.currentTimeMillis()
-                            )
-                        }
-                        showData()
-                        isShowingDialog = false
-                    }
-                    .setNegativeButton("跳过"){_,_->
-                        val idx = WordRepository.planList.indexOf(it)
-                        if(idx != -1){
-                            WordRepository.planList[idx] = it.copy(
-                                nextReviewTime = System.currentTimeMillis() + 5000
-                            )
-                        }
-                        showData()
-                        isShowingDialog = false
-                    }
-                    .setCancelable(false)
-                    .show()
+    private fun checkReview() {
+        if (isShowingDialog) return
+        val plan = WordRepository.getReadyPlan() ?: return
+        val word = WordRepository.findWordById(plan.wordId) ?: return
+
+        isShowingDialog = true
+        AlertDialog.Builder(this)
+            .setTitle("复习单词")
+            .setMessage("英文：${word.english}\n释义：${word.chinese}")
+            .setPositiveButton("完成复习") { _, _ ->
+                val idx = WordRepository.planList.indexOfFirst { it.wordId == plan.wordId }
+                if (idx != -1) {
+                    WordRepository.planList[idx] = WordRepository.planList[idx].copy(
+                        nextReviewTime = System.currentTimeMillis() + 5000,
+                        lastReviewTime = System.currentTimeMillis()
+                    )
+                }
+                showData()
+                isShowingDialog = false
             }
-        }
+            .setNegativeButton("跳过") { _, _ ->
+                val idx = WordRepository.planList.indexOfFirst { it.wordId == plan.wordId }
+                if (idx != -1) {
+                    WordRepository.planList[idx] = WordRepository.planList[idx].copy(
+                        nextReviewTime = System.currentTimeMillis() + 5000
+                    )
+                }
+                showData()
+                isShowingDialog = false
+            }
+            .setCancelable(false)
+            .show()
     }
 
-    private fun showData(){
+    private fun showData() {
         val sb = StringBuilder()
         sb.append("====单词列表====\n")
-        if(WordRepository.wordList.isEmpty()){
+        if (WordRepository.wordList.isEmpty()) {
             sb.append("暂无单词\n")
-        }else{
+        } else {
             WordRepository.wordList.forEach {
-                sb.append("${it.id}: ${it.english} | ${it.explain}\n")
+                sb.append("${it.id}: ${it.english} | ${it.chinese}\n")
             }
         }
         sb.append("\n====复习计划====\n")
-        if(WordRepository.planList.isEmpty()){
+        if (WordRepository.planList.isEmpty()) {
             sb.append("暂无复习计划\n")
-        }else{
+        } else {
             WordRepository.planList.forEach {
                 sb.append("rid:${it.rid} wid:${it.wordId} stage:${it.stage}\n")
             }
