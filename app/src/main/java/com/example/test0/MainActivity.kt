@@ -1,6 +1,5 @@
 package com.example.test0
 
-import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -11,6 +10,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.widget.Button
 import android.widget.EditText
+import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,6 +36,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnDelById: Button
     private lateinit var btnExport: Button
     private lateinit var btnImport: Button
+    private lateinit var rgExportMode: RadioGroup
 
     private val handler = Handler(Looper.getMainLooper())
     private val checkTask = object : Runnable {
@@ -65,16 +66,20 @@ class MainActivity : AppCompatActivity() {
                 reader?.lines()?.forEach { line ->
                     val trimLine = line.trim()
                     if (trimLine.isNotEmpty() && trimLine.contains(",")) {
-                        val splitArr = trimLine.split(",", limit = 2)
+                        val splitArr = trimLine.split(",")
                         val en = splitArr[0].trim()
                         val cn = splitArr[1].trim()
                         if (en.isNotEmpty() && cn.isNotEmpty()) {
                             val newWord = WordRepository.addWord(en, cn)
-                            val plan = ReviewPlan(
-                                wordId = newWord.id,
-                                nextReviewTime = System.currentTimeMillis(),
-                                stage = 0
-                            )
+                            val plan: ReviewPlan
+                            if (splitArr.size >= 5) {
+                                val st = splitArr[2].toIntOrNull() ?: 0
+                                val nextT = splitArr[3].toLongOrNull() ?: System.currentTimeMillis()
+                                val lastT = splitArr[4].toLongOrNull() ?: 0L
+                                plan = ReviewPlan(wordId = newWord.id, nextReviewTime = nextT, lastReviewTime = lastT, stage = st)
+                            } else {
+                                plan = ReviewPlan(wordId = newWord.id, nextReviewTime = System.currentTimeMillis(), lastReviewTime = 0L, stage = 0)
+                            }
                             WordRepository.addPlan(plan)
                             count++
                         }
@@ -111,6 +116,7 @@ class MainActivity : AppCompatActivity() {
         btnDelById = findViewById(R.id.btnDelById)
         btnExport = findViewById(R.id.btnExport)
         btnImport = findViewById(R.id.btnImport)
+        rgExportMode = findViewById(R.id.rgExportMode)
 
         etSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -129,6 +135,7 @@ class MainActivity : AppCompatActivity() {
                 val firstPlan = ReviewPlan(
                     wordId = newWord.id,
                     nextReviewTime = System.currentTimeMillis() + getIntervalByStage(0),
+                    lastReviewTime = 0L,
                     stage = 0
                 )
                 WordRepository.addPlan(firstPlan)
@@ -194,15 +201,26 @@ class MainActivity : AppCompatActivity() {
 
     private fun exportWordToTxt() {
         runCatching {
+            val isFullMode = rgExportMode.checkedRadioButtonId == R.id.rbFull
             val downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            val outFile = File(downloadDir, "word_list.txt")
+            val fileName = if (isFullMode) "word_full.txt" else "word_list.txt"
+            val outFile = File(downloadDir, fileName)
             FileOutputStream(outFile).bufferedWriter().use { writer ->
-                WordRepository.wordList.forEach {
-                    writer.write("${it.english},${it.chinese}\n")
+                if (isFullMode) {
+                    WordRepository.planList.forEach { plan ->
+                        val word = WordRepository.findWordById(plan.wordId)
+                        word?.let {
+                            writer.write("${it.english},${it.chinese},${plan.stage},${plan.nextReviewTime},${plan.lastReviewTime}\n")
+                        }
+                    }
+                } else {
+                    WordRepository.wordList.forEach {
+                        writer.write("${it.english},${it.chinese}\n")
+                    }
                 }
             }
             runOnUiThread {
-                Toast.makeText(this@MainActivity, "导出成功！Download/word_list.txt", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, "导出成功！Download/$fileName", Toast.LENGTH_LONG).show()
             }
         }.onFailure {
             runOnUiThread {

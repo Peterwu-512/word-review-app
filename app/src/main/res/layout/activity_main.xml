@@ -5,7 +5,6 @@
     android:orientation="vertical"
     android:padding="16dp">
 
-    <!-- 搜索框 -->
     <EditText
         android:id="@+id/etSearch"
         android:layout_width="match_parent"
@@ -14,7 +13,6 @@
         android:inputType="text"
         android:hint="搜索英文单词"/>
 
-    <!-- 英文输入 -->
     <EditText
         android:id="@+id/etEn"
         android:layout_width="match_parent"
@@ -22,9 +20,8 @@
         android:layout_marginTop="8dp"
         android:minHeight="48dp"
         android:inputType="text"
-        android:hint="输入英文单词"/>
+        android:hint="输入英文"/>
 
-    <!-- 中文输入 -->
     <EditText
         android:id="@+id/etCn"
         android:layout_width="match_parent"
@@ -34,7 +31,6 @@
         android:inputType="text"
         android:hint="输入中文释义"/>
 
-    <!-- 按钮行：添加、刷新、删最后、导出、导入 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -46,42 +42,56 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="添加单词"/>
-
+            android:text="添加"/>
         <Button
             android:id="@+id/btnRefresh"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginStart="8dp"
-            android:text="刷新列表"/>
-
+            android:text="刷新"/>
         <Button
             android:id="@+id/btnDelLast"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginStart="8dp"
-            android:text="删除最后一个"/>
-
+            android:text="删除最后"/>
         <Button
             android:id="@+id/btnExport"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginStart="8dp"
-            android:text="导出单词"/>
-
+            android:text="导出"/>
         <Button
             android:id="@+id/btnImport"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginStart="8dp"
-            android:text="导入单词"/>
+            android:text="导入"/>
     </LinearLayout>
 
-    <!-- 按ID删除区域 -->
+    <RadioGroup
+        android:id="@+id/rgExportMode"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="4dp">
+        <RadioButton
+            android:id="@+id/rbSimple"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="仅单词"
+            android:checked="true"/>
+        <RadioButton
+            android:id="@+id/rbFull"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="单词+进度"/>
+    </RadioGroup>
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -94,7 +104,7 @@
             android:layout_weight="1"
             android:minHeight="48dp"
             android:inputType="number"
-            android:hint="输入要删除的单词ID"/>
+            android:hint="输入要删除单词ID"/>
         <Button
             android:id="@+id/btnDelById"
             android:layout_width="wrap_content"
@@ -103,7 +113,6 @@
             android:text="按ID删除"/>
     </LinearLayout>
 
-    <!-- 信息展示区 -->
     <TextView
         android:id="@+id/tvInfo"
         android:layout_width="match_parent"
