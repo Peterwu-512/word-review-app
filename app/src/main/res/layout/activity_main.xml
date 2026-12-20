@@ -5,18 +5,36 @@
     android:orientation="vertical"
     android:padding="16dp">
 
+    <!-- 搜索框 -->
+    <EditText
+        android:id="@+id/etSearch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:inputType="text"
+        android:hint="搜索英文单词"/>
+
+    <!-- 录入英文 -->
     <EditText
         android:id="@+id/etEn"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:minHeight="48dp"
+        android:inputType="text"
         android:hint="输入英文单词"/>
 
+    <!-- 录入中文 -->
     <EditText
         android:id="@+id/etCn"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:minHeight="48dp"
+        android:inputType="text"
         android:hint="输入中文释义"/>
 
+    <!-- 按钮行1 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -29,20 +47,25 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="添加单词"/>
+
         <Button
             android:id="@+id/btnRefresh"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:layout_marginStart="8dp"
             android:text="刷新列表"/>
+
         <Button
             android:id="@+id/btnDelLast"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:layout_marginStart="8dp"
             android:text="删除最后一个单词"/>
     </LinearLayout>
 
+    <!-- ID删除区域 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -53,19 +76,26 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:hint="输入要删除的单词ID"
-            android:inputType="number"/>
+            android:minHeight="48dp"
+            android:inputType="number"
+            android:hint="输入要删除的单词ID"/>
         <Button
             android:id="@+id/btnDelById"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
             android:text="按ID删除"/>
     </LinearLayout>
 
+    <!-- 信息展示文本框 -->
     <TextView
         android:id="@+id/tvInfo"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"/>
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="8dp"
+        android:background="#EEEEEE"
+        android:padding="8dp"
+        android:textSize="14sp"/>
 
 </LinearLayout>

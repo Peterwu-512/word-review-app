@@ -3,6 +3,8 @@ package com.example.test0
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.Editable
+import android.text.TextWatcher
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -20,6 +22,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var etEn: EditText
     private lateinit var etCn: EditText
     private lateinit var etDelId: EditText
+    private lateinit var etSearch: EditText
     private lateinit var btnAdd: Button
     private lateinit var btnRefresh: Button
     private lateinit var btnDelLast: Button
@@ -33,6 +36,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
     private var isShowingDialog = false
+    private var searchKey = ""
 
     private fun getIntervalByStage(stage: Int): Long {
         return when (stage) {
@@ -52,10 +56,20 @@ class MainActivity : AppCompatActivity() {
         etEn = findViewById(R.id.etEn)
         etCn = findViewById(R.id.etCn)
         etDelId = findViewById(R.id.etDelId)
+        etSearch = findViewById(R.id.etSearch)
         btnAdd = findViewById(R.id.btnAdd)
         btnRefresh = findViewById(R.id.btnRefresh)
         btnDelLast = findViewById(R.id.btnDelLast)
         btnDelById = findViewById(R.id.btnDelById)
+
+        etSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                searchKey = s.toString().trim().lowercase()
+                showData()
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
 
         btnAdd.setOnClickListener {
             val en = etEn.text.toString().trim()
@@ -88,30 +102,30 @@ class MainActivity : AppCompatActivity() {
 
         btnDelById.setOnClickListener {
             val idStr = etDelId.text.toString().trim()
-            if(idStr.isEmpty()){
-                Toast.makeText(this,"请输入单词ID",Toast.LENGTH_SHORT).show()
+            if (idStr.isEmpty()) {
+                Toast.makeText(this, "请输入单词ID", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             val targetId = idStr.toIntOrNull()
-            if(targetId == null){
-                Toast.makeText(this,"ID格式错误",Toast.LENGTH_SHORT).show()
+            if (targetId == null) {
+                Toast.makeText(this, "ID格式错误", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             val targetWord = WordRepository.findWordById(targetId)
-            if(targetWord == null){
-                Toast.makeText(this,"不存在该ID的单词",Toast.LENGTH_SHORT).show()
+            if (targetWord == null) {
+                Toast.makeText(this, "不存在该ID的单词", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             AlertDialog.Builder(this)
                 .setTitle("确认删除")
                 .setMessage("确定要删除【${targetWord.id}: ${targetWord.english}|${targetWord.chinese}】吗？\n对应的复习计划也会一并清除！")
-                .setPositiveButton("确认删除"){_,_->
+                .setPositiveButton("确认删除") { _, _ ->
                     WordRepository.deleteWord(targetId)
                     etDelId.text.clear()
                     showData()
-                    Toast.makeText(this,"删除成功",Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "删除成功", Toast.LENGTH_SHORT).show()
                 }
-                .setNegativeButton("取消",null)
+                .setNegativeButton("取消", null)
                 .show()
         }
 
@@ -163,14 +177,20 @@ class MainActivity : AppCompatActivity() {
         val totalWord = WordRepository.wordList.size
         val pendingReview = WordRepository.planList.count { it.nextReviewTime <= now }
 
+        val filterWords = if (searchKey.isEmpty()) {
+            WordRepository.wordList
+        } else {
+            WordRepository.wordList.filter { it.english.lowercase().contains(searchKey) }
+        }
+
         val sb = StringBuilder()
         sb.append("====统计====\n")
         sb.append("单词总数：$totalWord ｜ 待复习：$pendingReview\n")
         sb.append("\n====单词列表====\n")
-        if (WordRepository.wordList.isEmpty()) {
-            sb.append("暂无单词\n")
+        if (filterWords.isEmpty()) {
+            sb.append("无匹配单词\n")
         } else {
-            WordRepository.wordList.forEach {
+            filterWords.forEach {
                 sb.append("${it.id}: ${it.english} | ${it.chinese}\n")
             }
         }
@@ -180,7 +200,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             val sdf = SimpleDateFormat("HH:mm:ss", Locale.US)
             WordRepository.planList.forEach {
-                val timeStr = if(it.lastReviewTime == 0L) "未复习" else sdf.format(Date(it.lastReviewTime))
+                val timeStr = if (it.lastReviewTime == 0L) "未复习" else sdf.format(Date(it.lastReviewTime))
                 sb.append("rid:${it.rid} wid:${it.wordId} stage:${it.stage} lastReview:$timeStr\n")
             }
         }
