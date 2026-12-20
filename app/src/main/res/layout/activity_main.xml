@@ -34,7 +34,7 @@
         android:inputType="text"
         android:hint="输入中文释义"/>
 
-    <!-- 按钮行1 -->
+    <!-- 按钮行1（新增导出按钮） -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -63,6 +63,14 @@
             android:layout_weight="1"
             android:layout_marginStart="8dp"
             android:text="删除最后一个单词"/>
+
+        <Button
+            android:id="@+id/btnExport"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:text="导出单词"/>
     </LinearLayout>
 
     <!-- ID删除区域 -->

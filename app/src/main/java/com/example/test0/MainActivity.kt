@@ -1,8 +1,11 @@
 package com.example.test0
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Environment
 import android.text.Editable
 import android.text.TextWatcher
 import android.widget.Button
@@ -11,11 +14,17 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import com.example.test0.entity.ReviewPlan
 import com.example.test0.repository.WordRepository
+import java.io.File
+import java.io.FileWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import android.content.ContentValues
+import android.provider.MediaStore
 
 class MainActivity : AppCompatActivity() {
     private lateinit var tvInfo: TextView
@@ -27,6 +36,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnRefresh: Button
     private lateinit var btnDelLast: Button
     private lateinit var btnDelById: Button
+    private lateinit var btnExport: Button
 
     private val handler = Handler(Looper.getMainLooper())
     private val checkTask = object : Runnable {
@@ -61,6 +71,7 @@ class MainActivity : AppCompatActivity() {
         btnRefresh = findViewById(R.id.btnRefresh)
         btnDelLast = findViewById(R.id.btnDelLast)
         btnDelById = findViewById(R.id.btnDelById)
+        btnExport = findViewById(R.id.btnExport)
 
         etSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -129,8 +140,44 @@ class MainActivity : AppCompatActivity() {
                 .show()
         }
 
+        // 导出按钮
+        btnExport.setOnClickListener {
+            exportWordToTxt()
+        }
+
         showData()
         handler.post(checkTask)
+    }
+
+    private fun exportWordToTxt() {
+        val contentResolver = contentResolver
+        val displayName = "word_list.txt"
+        val mimeType = "text/plain"
+
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, displayName)
+            put(MediaStore.Downloads.MIME_TYPE, mimeType)
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+        }
+
+        runCatching {
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw Exception("创建文件失败")
+            contentResolver.openOutputStream(uri)?.use { outputStream ->
+                outputStream.bufferedWriter().use { writer ->
+                    WordRepository.wordList.forEach {
+                        writer.write("${it.english},${it.chinese}\n")
+                    }
+                }
+            }
+            runOnUiThread {
+                Toast.makeText(this@MainActivity, "导出成功！Download/word_list.txt", Toast.LENGTH_LONG).show()
+            }
+        }.onFailure {
+            runOnUiThread {
+                Toast.makeText(this@MainActivity, "导出失败：${it.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun checkReview() {
