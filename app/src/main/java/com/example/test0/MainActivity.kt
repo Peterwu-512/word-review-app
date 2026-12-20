@@ -39,12 +39,23 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rgExportMode: RadioGroup
 
     private val handler = Handler(Looper.getMainLooper())
-    private val checkTask = object : Runnable {
+
+    // 任务1：检测复习弹窗
+    private val checkReviewTask = object : Runnable {
         override fun run() {
             checkReview()
             handler.postDelayed(this, 1000)
         }
     }
+
+    // 任务2：每秒刷新时间轴UI，实现倒计时
+    private val refreshUITask = object : Runnable {
+        override fun run() {
+            showData()
+            handler.postDelayed(this, 1000)
+        }
+    }
+
     private var isShowingDialog = false
     private var searchKey = ""
 
@@ -196,7 +207,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         showData()
-        handler.post(checkTask)
+        handler.post(checkReviewTask)
+        handler.post(refreshUITask)
     }
 
     private fun exportWordToTxt() {
@@ -268,6 +280,14 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun formatMs(ms: Long): String {
+        if (ms <= 0) return "已到期"
+        val s = ms / 1000
+        val m = s / 60
+        val sec = s % 60
+        return "${m}分${sec}秒"
+    }
+
     private fun showData() {
         val now = System.currentTimeMillis()
         val totalWord = WordRepository.wordList.size
@@ -278,6 +298,8 @@ class MainActivity : AppCompatActivity() {
         } else {
             WordRepository.wordList.filter { it.english.lowercase().contains(searchKey) }
         }
+
+        val sortedPlans = WordRepository.planList.sortedBy { it.nextReviewTime }
 
         val sb = StringBuilder()
         sb.append("====统计====\n")
@@ -290,14 +312,21 @@ class MainActivity : AppCompatActivity() {
                 sb.append("${it.id}: ${it.english} | ${it.chinese}\n")
             }
         }
-        sb.append("\n====复习计划====\n")
-        if (WordRepository.planList.isEmpty()) {
+
+        sb.append("\n====复习时间轴（按复习先后排序）====\n")
+        if (sortedPlans.isEmpty()) {
             sb.append("暂无复习计划\n")
         } else {
             val sdf = SimpleDateFormat("HH:mm:ss", Locale.US)
-            WordRepository.planList.forEachIndexed { index, p ->
-                val timeStr = if (p.lastReviewTime == 0L) "未复习" else sdf.format(Date(p.lastReviewTime))
-                sb.append("rid:${index} wid:${p.wordId} stage:${p.stage} lastReview:$timeStr\n")
+            sortedPlans.forEachIndexed { index, p ->
+                val word = WordRepository.findWordById(p.wordId)
+                if(word != null){
+                    val remain = p.nextReviewTime - now
+                    val remainStr = formatMs(remain)
+                    val lastStr = if (p.lastReviewTime == 0L) "未复习" else sdf.format(Date(p.lastReviewTime))
+                    val tag = if(remain <= 0) " ⚠️【到期】" else ""
+                    sb.append("[$index] ${word.english} | ${word.chinese} | stage:${p.stage} | 剩余:$remainStr | 上次:$lastStr $tag\n")
+                }
             }
         }
         tvInfo.text = sb.toString()
@@ -305,6 +334,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        handler.removeCallbacks(checkTask)
+        handler.removeCallbacks(checkReviewTask)
+        handler.removeCallbacks(refreshUITask)
     }
 }
