@@ -34,7 +34,6 @@ class MainActivity : AppCompatActivity() {
     }
     private var isShowingDialog = false
 
-    // 根据stage获取复习间隔，单位ms
     private fun getIntervalByStage(stage: Int): Long {
         return when (stage) {
             0 -> 5000L
@@ -129,7 +128,7 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this)
             .setTitle("复习单词")
             .setMessage("英文：${word.english}\n释义：${word.chinese}")
-            .setPositiveButton("完成复习") { _, _ ->
+            .setPositiveButton("认识") { _, _ ->
                 val idx = WordRepository.planList.indexOfFirst { it.wordId == plan.wordId }
                 if (idx != -1) {
                     val newStage = WordRepository.planList[idx].stage + 1
@@ -143,12 +142,14 @@ class MainActivity : AppCompatActivity() {
                 showData()
                 isShowingDialog = false
             }
-            .setNegativeButton("跳过") { _, _ ->
+            .setNegativeButton("不认识") { _, _ ->
                 val idx = WordRepository.planList.indexOfFirst { it.wordId == plan.wordId }
                 if (idx != -1) {
-                    // 跳过：stage不变，重置为基础5秒间隔
+                    // 不认识直接重置stage为0，5s后再次复习
                     WordRepository.planList[idx] = WordRepository.planList[idx].copy(
-                        nextReviewTime = System.currentTimeMillis() + 5000L
+                        nextReviewTime = System.currentTimeMillis() + getIntervalByStage(0),
+                        lastReviewTime = System.currentTimeMillis(),
+                        stage = 0
                     )
                 }
                 showData()
@@ -186,4 +187,3 @@ class MainActivity : AppCompatActivity() {
         handler.removeCallbacks(checkTask)
     }
 }
-狗 猫
