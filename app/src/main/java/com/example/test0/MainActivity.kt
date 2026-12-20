@@ -6,6 +6,7 @@ import android.os.Looper
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.example.test0.entity.ReviewPlan
@@ -18,9 +19,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvInfo: TextView
     private lateinit var etEn: EditText
     private lateinit var etCn: EditText
+    private lateinit var etDelId: EditText
     private lateinit var btnAdd: Button
     private lateinit var btnRefresh: Button
     private lateinit var btnDelLast: Button
+    private lateinit var btnDelById: Button
 
     private val handler = Handler(Looper.getMainLooper())
     private val checkTask = object : Runnable {
@@ -38,9 +41,11 @@ class MainActivity : AppCompatActivity() {
         tvInfo = findViewById(R.id.tvInfo)
         etEn = findViewById(R.id.etEn)
         etCn = findViewById(R.id.etCn)
+        etDelId = findViewById(R.id.etDelId)
         btnAdd = findViewById(R.id.btnAdd)
         btnRefresh = findViewById(R.id.btnRefresh)
         btnDelLast = findViewById(R.id.btnDelLast)
+        btnDelById = findViewById(R.id.btnDelById)
 
         btnAdd.setOnClickListener {
             val en = etEn.text.toString().trim()
@@ -68,6 +73,36 @@ class MainActivity : AppCompatActivity() {
                 WordRepository.deleteWord(lastWord.id)
                 showData()
             }
+        }
+
+        // ===== 新增：按ID删除，带确认弹窗 =====
+        btnDelById.setOnClickListener {
+            val idStr = etDelId.text.toString().trim()
+            if(idStr.isEmpty()){
+                Toast.makeText(this,"请输入单词ID",Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val targetId = idStr.toIntOrNull()
+            if(targetId == null){
+                Toast.makeText(this,"ID格式错误",Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val targetWord = WordRepository.findWordById(targetId)
+            if(targetWord == null){
+                Toast.makeText(this,"不存在该ID的单词",Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            AlertDialog.Builder(this)
+                .setTitle("确认删除")
+                .setMessage("确定要删除【${targetWord.id}: ${targetWord.english}|${targetWord.chinese}】吗？\n对应的复习计划也会一并清除！")
+                .setPositiveButton("确认删除"){_,_->
+                    WordRepository.deleteWord(targetId)
+                    etDelId.text.clear()
+                    showData()
+                    Toast.makeText(this,"删除成功",Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("取消",null)
+                .show()
         }
 
         showData()
