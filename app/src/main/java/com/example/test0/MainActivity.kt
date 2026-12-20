@@ -147,6 +147,7 @@ class MainActivity : AppCompatActivity() {
                 val lastWord = WordRepository.wordList.last()
                 WordRepository.deleteWord(lastWord.id)
                 showData()
+                Toast.makeText(this@MainActivity, "已删除最后一条单词", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -168,7 +169,7 @@ class MainActivity : AppCompatActivity() {
             }
             AlertDialog.Builder(this)
                 .setTitle("确认删除")
-                .setMessage("确定要删除【${targetWord.id}: ${targetWord.english}|${targetWord.chinese}】吗？\n对应的复习计划也会一并清除！")
+                .setMessage("确定要删除【${targetWord.id}: ${targetWord.english}|${targetWord.chinese}】吗？\n所有关联复习计划也会一并清除！")
                 .setPositiveButton("确认删除") { _, _ ->
                     WordRepository.deleteWord(targetId)
                     etDelId.text.clear()

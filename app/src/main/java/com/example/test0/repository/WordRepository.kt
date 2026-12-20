@@ -29,8 +29,9 @@ object WordRepository {
         return wordList.firstOrNull { it.id == id }
     }
 
-    fun deleteWord(wordId:Int){
+    fun deleteWord(wordId: Int) {
         wordList.removeIf { it.id == wordId }
+        // 删掉所有 wid = 当前wordId 的复习计划，而不是只删一条
         planList.removeIf { it.wordId == wordId }
     }
 }
