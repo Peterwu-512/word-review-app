@@ -14,7 +14,7 @@
         android:inputType="text"
         android:hint="搜索英文单词"/>
 
-    <!-- 录入英文 -->
+    <!-- 英文输入 -->
     <EditText
         android:id="@+id/etEn"
         android:layout_width="match_parent"
@@ -24,7 +24,7 @@
         android:inputType="text"
         android:hint="输入英文单词"/>
 
-    <!-- 录入中文 -->
+    <!-- 中文输入 -->
     <EditText
         android:id="@+id/etCn"
         android:layout_width="match_parent"
@@ -34,7 +34,7 @@
         android:inputType="text"
         android:hint="输入中文释义"/>
 
-    <!-- 按钮行1（新增导出按钮） -->
+    <!-- 按钮行：添加、刷新、删最后、导出、导入 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -62,7 +62,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginStart="8dp"
-            android:text="删除最后一个单词"/>
+            android:text="删除最后一个"/>
 
         <Button
             android:id="@+id/btnExport"
@@ -71,9 +71,17 @@
             android:layout_weight="1"
             android:layout_marginStart="8dp"
             android:text="导出单词"/>
+
+        <Button
+            android:id="@+id/btnImport"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="8dp"
+            android:text="导入单词"/>
     </LinearLayout>
 
-    <!-- ID删除区域 -->
+    <!-- 按ID删除区域 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -95,7 +103,7 @@
             android:text="按ID删除"/>
     </LinearLayout>
 
-    <!-- 信息展示文本框 -->
+    <!-- 信息展示区 -->
     <TextView
         android:id="@+id/tvInfo"
         android:layout_width="match_parent"

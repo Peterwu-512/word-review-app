@@ -1,7 +1,8 @@
 package com.example.test0
 
-import android.Manifest
-import android.content.pm.PackageManager
+import android.content.ContentValues
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -12,19 +13,16 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import com.example.test0.entity.ReviewPlan
 import com.example.test0.repository.WordRepository
 import java.io.File
-import java.io.FileWriter
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import android.content.ContentValues
-import android.provider.MediaStore
 
 class MainActivity : AppCompatActivity() {
     private lateinit var tvInfo: TextView
@@ -37,6 +35,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnDelLast: Button
     private lateinit var btnDelById: Button
     private lateinit var btnExport: Button
+    private lateinit var btnImport: Button
 
     private val handler = Handler(Looper.getMainLooper())
     private val checkTask = object : Runnable {
@@ -58,6 +57,45 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val pickFileLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        uri ?: return@registerForActivityResult
+        runCatching {
+            contentResolver.openInputStream(uri)?.bufferedReader().use { reader ->
+                var count = 0
+                reader?.lines()?.forEach { line ->
+                    val trimLine = line.trim()
+                    if (trimLine.isNotEmpty() && trimLine.contains(",")) {
+                        val splitArr = trimLine.split(",", limit = 2)
+                        val en = splitArr[0].trim()
+                        val cn = splitArr[1].trim()
+                        if (en.isNotEmpty() && cn.isNotEmpty()) {
+                            val newWord = WordRepository.addWord(en, cn)
+                            val plan = ReviewPlan(
+                                wordId = newWord.id,
+                                nextReviewTime = System.currentTimeMillis(),
+                                stage = 0
+                            )
+                            WordRepository.addPlan(plan)
+                            count++
+                        }
+                    }
+                }
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity, "导入成功，共$count 条单词", Toast.LENGTH_LONG).show()
+                    showData()
+                }
+            }
+        }.onFailure {
+            runOnUiThread {
+                Toast.makeText(this@MainActivity, "导入失败：${it.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun openFilePicker() {
+        pickFileLauncher.launch("text/plain")
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -72,6 +110,7 @@ class MainActivity : AppCompatActivity() {
         btnDelLast = findViewById(R.id.btnDelLast)
         btnDelById = findViewById(R.id.btnDelById)
         btnExport = findViewById(R.id.btnExport)
+        btnImport = findViewById(R.id.btnImport)
 
         etSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -134,15 +173,18 @@ class MainActivity : AppCompatActivity() {
                     WordRepository.deleteWord(targetId)
                     etDelId.text.clear()
                     showData()
-                    Toast.makeText(this, "删除成功", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@MainActivity, "删除成功", Toast.LENGTH_SHORT).show()
                 }
                 .setNegativeButton("取消", null)
                 .show()
         }
 
-        // 导出按钮
         btnExport.setOnClickListener {
             exportWordToTxt()
+        }
+
+        btnImport.setOnClickListener {
+            openFilePicker()
         }
 
         showData()
@@ -150,24 +192,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun exportWordToTxt() {
-        val contentResolver = contentResolver
-        val displayName = "word_list.txt"
-        val mimeType = "text/plain"
-
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, displayName)
-            put(MediaStore.Downloads.MIME_TYPE, mimeType)
-            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-        }
-
         runCatching {
-            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: throw Exception("创建文件失败")
-            contentResolver.openOutputStream(uri)?.use { outputStream ->
-                outputStream.bufferedWriter().use { writer ->
-                    WordRepository.wordList.forEach {
-                        writer.write("${it.english},${it.chinese}\n")
-                    }
+            val downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            val outFile = File(downloadDir, "word_list.txt")
+            FileOutputStream(outFile).bufferedWriter().use { writer ->
+                WordRepository.wordList.forEach {
+                    writer.write("${it.english},${it.chinese}\n")
                 }
             }
             runOnUiThread {
@@ -190,11 +220,11 @@ class MainActivity : AppCompatActivity() {
             .setTitle("复习单词")
             .setMessage("英文：${word.english}\n释义：${word.chinese}")
             .setPositiveButton("认识") { _, _ ->
-                val idx = WordRepository.planList.indexOfFirst { it.wordId == plan.wordId }
+                val idx = WordRepository.planList.indexOf(plan)
                 if (idx != -1) {
-                    val newStage = WordRepository.planList[idx].stage + 1
+                    val newStage = plan.stage + 1
                     val newInterval = getIntervalByStage(newStage)
-                    WordRepository.planList[idx] = WordRepository.planList[idx].copy(
+                    WordRepository.planList[idx] = plan.copy(
                         nextReviewTime = System.currentTimeMillis() + newInterval,
                         lastReviewTime = System.currentTimeMillis(),
                         stage = newStage
@@ -204,9 +234,9 @@ class MainActivity : AppCompatActivity() {
                 isShowingDialog = false
             }
             .setNegativeButton("不认识") { _, _ ->
-                val idx = WordRepository.planList.indexOfFirst { it.wordId == plan.wordId }
+                val idx = WordRepository.planList.indexOf(plan)
                 if (idx != -1) {
-                    WordRepository.planList[idx] = WordRepository.planList[idx].copy(
+                    WordRepository.planList[idx] = plan.copy(
                         nextReviewTime = System.currentTimeMillis() + getIntervalByStage(0),
                         lastReviewTime = System.currentTimeMillis(),
                         stage = 0
@@ -246,9 +276,9 @@ class MainActivity : AppCompatActivity() {
             sb.append("暂无复习计划\n")
         } else {
             val sdf = SimpleDateFormat("HH:mm:ss", Locale.US)
-            WordRepository.planList.forEach {
-                val timeStr = if (it.lastReviewTime == 0L) "未复习" else sdf.format(Date(it.lastReviewTime))
-                sb.append("rid:${it.rid} wid:${it.wordId} stage:${it.stage} lastReview:$timeStr\n")
+            WordRepository.planList.forEachIndexed { index, p ->
+                val timeStr = if (p.lastReviewTime == 0L) "未复习" else sdf.format(Date(p.lastReviewTime))
+                sb.append("rid:${index} wid:${p.wordId} stage:${p.stage} lastReview:$timeStr\n")
             }
         }
         tvInfo.text = sb.toString()
