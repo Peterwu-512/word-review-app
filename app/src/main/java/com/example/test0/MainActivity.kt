@@ -68,19 +68,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // 时间解析：优先尝试毫秒，失败再按 HH:mm:ss 解析（基于今天日期）
     private fun parseTime(input: String): Long {
         val num = input.toLongOrNull()
         if (num != null && num > 100000000000L) {
             return num
         }
         return try {
-            val sdf = SimpleDateFormat("HH:mm:ss", Locale.US)
             val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-            val fullStr = "$todayStr $input"
             val fullSdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
-            fullSdf.parse(fullStr)?.time ?: 0L
-        } catch (e: ParseException) {
+            fullSdf.parse("$todayStr $input")?.time ?: 0L
+        } catch (_: ParseException) {
             0L
         }
     }
@@ -274,12 +271,16 @@ class MainActivity : AppCompatActivity() {
                 val idx = WordRepository.planList.indexOf(plan)
                 if (idx != -1) {
                     val newStage = plan.stage + 1
-                    val newInterval = getIntervalByStage(newStage)
-                    WordRepository.planList[idx] = plan.copy(
-                        nextReviewTime = System.currentTimeMillis() + newInterval,
-                        lastReviewTime = System.currentTimeMillis(),
-                        stage = newStage
-                    )
+                    if (newStage >= 10) {
+                        WordRepository.deleteWord(plan.wordId)
+                    } else {
+                        val newInterval = getIntervalByStage(newStage)
+                        WordRepository.planList[idx] = plan.copy(
+                            nextReviewTime = System.currentTimeMillis() + newInterval,
+                            lastReviewTime = System.currentTimeMillis(),
+                            stage = newStage
+                        )
+                    }
                 }
                 showData()
                 isShowingDialog = false
