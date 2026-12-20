@@ -34,6 +34,17 @@ class MainActivity : AppCompatActivity() {
     }
     private var isShowingDialog = false
 
+    // 根据stage获取复习间隔，单位ms
+    private fun getIntervalByStage(stage: Int): Long {
+        return when (stage) {
+            0 -> 5000L
+            1 -> 10000L
+            2 -> 20000L
+            3 -> 40000L
+            else -> 80000L
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -54,7 +65,8 @@ class MainActivity : AppCompatActivity() {
                 val newWord = WordRepository.addWord(en, cn)
                 val firstPlan = ReviewPlan(
                     wordId = newWord.id,
-                    nextReviewTime = System.currentTimeMillis() + 5000
+                    nextReviewTime = System.currentTimeMillis() + getIntervalByStage(0),
+                    stage = 0
                 )
                 WordRepository.addPlan(firstPlan)
                 etEn.text.clear()
@@ -75,7 +87,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // ===== 新增：按ID删除，带确认弹窗 =====
         btnDelById.setOnClickListener {
             val idStr = etDelId.text.toString().trim()
             if(idStr.isEmpty()){
@@ -121,9 +132,12 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("完成复习") { _, _ ->
                 val idx = WordRepository.planList.indexOfFirst { it.wordId == plan.wordId }
                 if (idx != -1) {
+                    val newStage = WordRepository.planList[idx].stage + 1
+                    val newInterval = getIntervalByStage(newStage)
                     WordRepository.planList[idx] = WordRepository.planList[idx].copy(
-                        nextReviewTime = System.currentTimeMillis() + 5000,
-                        lastReviewTime = System.currentTimeMillis()
+                        nextReviewTime = System.currentTimeMillis() + newInterval,
+                        lastReviewTime = System.currentTimeMillis(),
+                        stage = newStage
                     )
                 }
                 showData()
@@ -132,8 +146,9 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("跳过") { _, _ ->
                 val idx = WordRepository.planList.indexOfFirst { it.wordId == plan.wordId }
                 if (idx != -1) {
+                    // 跳过：stage不变，重置为基础5秒间隔
                     WordRepository.planList[idx] = WordRepository.planList[idx].copy(
-                        nextReviewTime = System.currentTimeMillis() + 5000
+                        nextReviewTime = System.currentTimeMillis() + 5000L
                     )
                 }
                 showData()
@@ -171,3 +186,4 @@ class MainActivity : AppCompatActivity() {
         handler.removeCallbacks(checkTask)
     }
 }
+狗 猫
