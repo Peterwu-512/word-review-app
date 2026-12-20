@@ -20,6 +20,7 @@ import com.example.test0.entity.ReviewPlan
 import com.example.test0.repository.WordRepository
 import java.io.File
 import java.io.FileOutputStream
+import java.text.ParseException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -40,7 +41,6 @@ class MainActivity : AppCompatActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
 
-    // 任务1：检测复习弹窗
     private val checkReviewTask = object : Runnable {
         override fun run() {
             checkReview()
@@ -48,7 +48,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // 任务2：每秒刷新时间轴UI，实现倒计时
     private val refreshUITask = object : Runnable {
         override fun run() {
             showData()
@@ -69,6 +68,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // 时间解析：优先尝试毫秒，失败再按 HH:mm:ss 解析（基于今天日期）
+    private fun parseTime(input: String): Long {
+        val num = input.toLongOrNull()
+        if (num != null && num > 100000000000L) {
+            return num
+        }
+        return try {
+            val sdf = SimpleDateFormat("HH:mm:ss", Locale.US)
+            val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+            val fullStr = "$todayStr $input"
+            val fullSdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+            fullSdf.parse(fullStr)?.time ?: 0L
+        } catch (e: ParseException) {
+            0L
+        }
+    }
+
     private val pickFileLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         uri ?: return@registerForActivityResult
         runCatching {
@@ -82,17 +98,14 @@ class MainActivity : AppCompatActivity() {
                         val cn = splitArr[1].trim()
                         if (en.isNotEmpty() && cn.isNotEmpty()) {
                             val newWord = WordRepository.addWord(en, cn)
-                            val plan: ReviewPlan
-                            if (splitArr.size >= 5) {
+                            if (newWord != null && splitArr.size >= 5) {
                                 val st = splitArr[2].toIntOrNull() ?: 0
-                                val nextT = splitArr[3].toLongOrNull() ?: System.currentTimeMillis()
-                                val lastT = splitArr[4].toLongOrNull() ?: 0L
-                                plan = ReviewPlan(wordId = newWord.id, nextReviewTime = nextT, lastReviewTime = lastT, stage = st)
-                            } else {
-                                plan = ReviewPlan(wordId = newWord.id, nextReviewTime = System.currentTimeMillis(), lastReviewTime = 0L, stage = 0)
+                                val nextT = parseTime(splitArr[3].trim())
+                                val lastT = if (splitArr[4].trim() == "-") 0L else parseTime(splitArr[4].trim())
+                                val plan = ReviewPlan(wordId = newWord.id, nextReviewTime = nextT, lastReviewTime = lastT, stage = st)
+                                WordRepository.addPlan(plan)
+                                count++
                             }
-                            WordRepository.addPlan(plan)
-                            count++
                         }
                     }
                 }
@@ -143,6 +156,10 @@ class MainActivity : AppCompatActivity() {
             val cn = etCn.text.toString().trim()
             if (en.isNotEmpty() && cn.isNotEmpty()) {
                 val newWord = WordRepository.addWord(en, cn)
+                if (newWord == null) {
+                    Toast.makeText(this@MainActivity, "该英文单词已存在，禁止重复添加", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
                 val firstPlan = ReviewPlan(
                     wordId = newWord.id,
                     nextReviewTime = System.currentTimeMillis() + getIntervalByStage(0),
@@ -217,12 +234,15 @@ class MainActivity : AppCompatActivity() {
             val downloadDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
             val fileName = if (isFullMode) "word_full.txt" else "word_list.txt"
             val outFile = File(downloadDir, fileName)
+            val sdf = SimpleDateFormat("HH:mm:ss", Locale.US)
             FileOutputStream(outFile).bufferedWriter().use { writer ->
                 if (isFullMode) {
                     WordRepository.planList.forEach { plan ->
                         val word = WordRepository.findWordById(plan.wordId)
                         word?.let {
-                            writer.write("${it.english},${it.chinese},${plan.stage},${plan.nextReviewTime},${plan.lastReviewTime}\n")
+                            val nextStr = sdf.format(Date(plan.nextReviewTime))
+                            val lastStr = if (plan.lastReviewTime == 0L) "-" else sdf.format(Date(plan.lastReviewTime))
+                            writer.write("${it.english},${it.chinese},${plan.stage},${nextStr},${lastStr}\n")
                         }
                     }
                 } else {
@@ -320,11 +340,11 @@ class MainActivity : AppCompatActivity() {
             val sdf = SimpleDateFormat("HH:mm:ss", Locale.US)
             sortedPlans.forEachIndexed { index, p ->
                 val word = WordRepository.findWordById(p.wordId)
-                if(word != null){
+                if (word != null) {
                     val remain = p.nextReviewTime - now
                     val remainStr = formatMs(remain)
                     val lastStr = if (p.lastReviewTime == 0L) "未复习" else sdf.format(Date(p.lastReviewTime))
-                    val tag = if(remain <= 0) " ⚠️【到期】" else ""
+                    val tag = if (remain <= 0) " ⚠️【到期】" else ""
                     sb.append("[$index] ${word.english} | ${word.chinese} | stage:${p.stage} | 剩余:$remainStr | 上次:$lastStr $tag\n")
                 }
             }

@@ -6,32 +6,33 @@ import com.example.test0.entity.Word
 object WordRepository {
     val wordList = mutableListOf<Word>()
     val planList = mutableListOf<ReviewPlan>()
-    private var wordIdCnt:Int = 1
-    private var planIdCnt:Int = 1
+    private var autoId = 1
 
-    fun addWord(en:String, cn:String):Word{
-        val w = Word(wordIdCnt++, en, cn)
+    fun addWord(english:String, chinese:String): Word? {
+        if(wordList.any { it.english.equals(english, ignoreCase = true) }){
+            return null
+        }
+        val w = Word(autoId++, english, chinese)
         wordList.add(w)
         return w
     }
 
-    fun addPlan(p:ReviewPlan){
-        p.rid = planIdCnt++
-        planList.add(p)
+    // 补上这个缺失方法
+    fun addPlan(plan: ReviewPlan){
+        planList.add(plan)
     }
 
-    fun getReadyPlan():ReviewPlan?{
+    fun findWordById(id:Int): Word? {
+        return wordList.find { it.id == id }
+    }
+
+    fun deleteWord(id:Int){
+        wordList.removeIf { it.id == id }
+        planList.removeIf { it.wordId == id }
+    }
+
+    fun getReadyPlan(): ReviewPlan? {
         val now = System.currentTimeMillis()
         return planList.firstOrNull { it.nextReviewTime <= now }
-    }
-
-    fun findWordById(id:Int):Word?{
-        return wordList.firstOrNull { it.id == id }
-    }
-
-    fun deleteWord(wordId: Int) {
-        wordList.removeIf { it.id == wordId }
-        // 删掉所有 wid = 当前wordId 的复习计划，而不是只删一条
-        planList.removeIf { it.wordId == wordId }
     }
 }
