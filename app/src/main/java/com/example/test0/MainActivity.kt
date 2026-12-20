@@ -145,7 +145,6 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton("不认识") { _, _ ->
                 val idx = WordRepository.planList.indexOfFirst { it.wordId == plan.wordId }
                 if (idx != -1) {
-                    // 不认识直接重置stage为0，5s后再次复习
                     WordRepository.planList[idx] = WordRepository.planList[idx].copy(
                         nextReviewTime = System.currentTimeMillis() + getIntervalByStage(0),
                         lastReviewTime = System.currentTimeMillis(),
@@ -160,8 +159,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showData() {
+        val now = System.currentTimeMillis()
+        val totalWord = WordRepository.wordList.size
+        val pendingReview = WordRepository.planList.count { it.nextReviewTime <= now }
+
         val sb = StringBuilder()
-        sb.append("====单词列表====\n")
+        sb.append("====统计====\n")
+        sb.append("单词总数：$totalWord ｜ 待复习：$pendingReview\n")
+        sb.append("\n====单词列表====\n")
         if (WordRepository.wordList.isEmpty()) {
             sb.append("暂无单词\n")
         } else {
