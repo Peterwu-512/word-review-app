@@ -1,17 +1,12 @@
 package com.example.test0.network
 
+import android.util.Log
 import com.google.gson.Gson
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/**
- * 英文单词在线查询工具。
- *
- * 演示功能：
- * 输入英文单词 -> 访问公共词典 API -> 解析音标、词性、释义和例句。
- */
 object DictionaryApi {
 
     private const val BASE_URL =
@@ -25,12 +20,6 @@ object DictionaryApi {
 
     private val gson = Gson()
 
-    /**
-     * 同步查询单词。
-     *
-     * 注意：这个方法会执行网络请求，不能在主线程直接调用。
-     * 调用方需要使用 Thread、Executor 或 Kotlin 协程切换到子线程。
-     */
     @Throws(IOException::class)
     fun queryWord(word: String): String {
         val cleanWord = word.trim().lowercase()
@@ -75,9 +64,103 @@ object DictionaryApi {
         }
     }
 
-    /**
-     * 将 API 数据整理成适合显示的文本。
-     */
+    fun translateToChinese(text: String): String {
+        val cleanText = text.trim()
+        if (cleanText.isBlank()) return ""
+
+        // 第一选择：MyMemory
+        val myMemoryResult = translateByMyMemory(cleanText)
+        if (myMemoryResult.isNotBlank()) {
+            Log.d("Translate", "MyMemory 成功：$cleanText -> $myMemoryResult")
+            return myMemoryResult
+        }
+
+        // 第二选择：Google 免费接口
+        val googleResult = translateByGoogle(cleanText)
+        if (googleResult.isNotBlank()) {
+            Log.d("Translate", "Google 成功：$cleanText -> $googleResult")
+            return googleResult
+        }
+
+        Log.e("Translate", "两个翻译接口均失败：$cleanText")
+        return ""
+    }
+
+    private fun translateByMyMemory(text: String): String {
+        return try {
+            val encoded = java.net.URLEncoder.encode(text, "UTF-8")
+            val url =
+                "https://api.mymemory.translated.net/get?q=$encoded&langpair=en|zh-CN"
+
+            val request = Request.Builder()
+                .url(url)
+                .get()
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string() ?: return ""
+
+                if (!response.isSuccessful) {
+                    Log.e("Translate", "MyMemory HTTP ${response.code}: $body")
+                    return ""
+                }
+
+                val json = gson.fromJson(body, TranslationResponse::class.java)
+                val translated = json?.responseData?.translatedText.orEmpty()
+
+                if (translated.contains("MYMEMORY WARNING", ignoreCase = true) ||
+                    translated.contains("INVALID LANGUAGE PAIR", ignoreCase = true)
+                ) {
+                    Log.e("Translate", "MyMemory 返回警告：$translated")
+                    return ""
+                }
+
+                translated
+            }
+        } catch (e: Exception) {
+            Log.e("Translate", "MyMemory 异常：${e.message}")
+            ""
+        }
+    }
+
+    private fun translateByGoogle(text: String): String {
+        return try {
+            val encoded = java.net.URLEncoder.encode(text, "UTF-8")
+            val url =
+                "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=zh-CN&dt=t&q=$encoded"
+
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", "Mozilla/5.0")
+                .get()
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string() ?: return ""
+
+                if (!response.isSuccessful) {
+                    Log.e("Translate", "Google HTTP ${response.code}: $body")
+                    return ""
+                }
+
+                val root = gson.fromJson(body, List::class.java)
+                val firstGroup = root?.getOrNull(0) as? List<*> ?: return ""
+
+                val result = StringBuilder()
+                for (item in firstGroup) {
+                    val sentence = item as? List<*> ?: continue
+                    val translated = sentence.getOrNull(0)?.toString().orEmpty()
+                    result.append(translated)
+                }
+
+                result.toString()
+            }
+        } catch (e: Exception) {
+            Log.e("Translate", "Google 异常：${e.message}")
+            ""
+        }
+    }
+
     private fun formatResult(
         word: String,
         results: Array<DictionaryDto>?
@@ -125,14 +208,31 @@ object DictionaryApi {
             for (i in 0 until count) {
                 val definition = definitions[i]
 
+                // 翻译英文释义
+                val englishDefinition = definition.definition.orEmpty()
+                val chineseDefinition = translateToChinese(englishDefinition)
+
+                val displayDefinition = if (chineseDefinition.isNotBlank()) {
+                    chineseDefinition
+                } else {
+                    englishDefinition
+                }
+
                 sb.append("${i + 1}. ")
-                sb.append(definition.definition.orEmpty())
+                sb.append(displayDefinition)
                 sb.append("\n")
 
+                // 翻译例句；失败时保留英文
                 val example = definition.example
                 if (!example.isNullOrBlank()) {
+                    val chineseExample = translateToChinese(example)
+
                     sb.append("   例句：")
-                    sb.append(example)
+                    if (chineseExample.isNotBlank()) {
+                        sb.append(chineseExample)
+                    } else {
+                        sb.append(example)
+                    }
                     sb.append("\n")
                 }
             }
@@ -150,9 +250,6 @@ object DictionaryApi {
         return sb.toString().trim()
     }
 
-    /**
-     * 有些单词的音标在顶层，有些在 phonetics 数组中。
-     */
     private fun pickPhonetic(data: DictionaryDto): String {
         if (!data.phonetic.isNullOrBlank()) {
             return data.phonetic
@@ -163,4 +260,12 @@ object DictionaryApi {
             ?.text
             .orEmpty()
     }
+
+    private data class TranslationResponse(
+        val responseData: TranslationData? = null
+    )
+
+    private data class TranslationData(
+        val translatedText: String? = null
+    )
 }

@@ -1,6 +1,5 @@
 package com.example.test0
 
-import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -17,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.example.test0.entity.ReviewPlan
+import com.example.test0.network.DictionaryApi
 import com.example.test0.repository.WordRepository
 import java.io.File
 import java.io.FileOutputStream
@@ -24,6 +24,7 @@ import java.text.ParseException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
     private lateinit var tvInfo: TextView
@@ -37,9 +38,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnDelById: Button
     private lateinit var btnExport: Button
     private lateinit var btnImport: Button
+    private lateinit var btnOnlineQuery: Button
     private lateinit var rgExportMode: RadioGroup
 
     private val handler = Handler(Looper.getMainLooper())
+
+    // 网络请求线程池
+    private val networkExecutor = Executors.newSingleThreadExecutor()
+
+    // 联网结果显示 5 秒后自动清除
+    private val clearOnlineResultTask = Runnable {
+        onlineResult = null
+        showData()
+    }
 
     private val checkReviewTask = object : Runnable {
         override fun run() {
@@ -57,6 +68,7 @@ class MainActivity : AppCompatActivity() {
 
     private var isShowingDialog = false
     private var searchKey = ""
+    private var onlineResult: String? = null
 
     private fun getIntervalByStage(stage: Int): Long {
         return when (stage) {
@@ -99,7 +111,12 @@ class MainActivity : AppCompatActivity() {
                                 val st = splitArr[2].toIntOrNull() ?: 0
                                 val nextT = parseTime(splitArr[3].trim())
                                 val lastT = if (splitArr[4].trim() == "-") 0L else parseTime(splitArr[4].trim())
-                                val plan = ReviewPlan(wordId = newWord.id, nextReviewTime = nextT, lastReviewTime = lastT, stage = st)
+                                val plan = ReviewPlan(
+                                    wordId = newWord.id,
+                                    nextReviewTime = nextT,
+                                    lastReviewTime = lastT,
+                                    stage = st
+                                )
                                 WordRepository.addPlan(plan)
                                 count++
                             }
@@ -137,14 +154,17 @@ class MainActivity : AppCompatActivity() {
         btnDelById = findViewById(R.id.btnDelById)
         btnExport = findViewById(R.id.btnExport)
         btnImport = findViewById(R.id.btnImport)
+        btnOnlineQuery = findViewById(R.id.btnOnlineQuery)
         rgExportMode = findViewById(R.id.rgExportMode)
 
         etSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 searchKey = s.toString().trim().lowercase()
                 showData()
             }
+
             override fun afterTextChanged(s: Editable?) {}
         })
 
@@ -154,9 +174,15 @@ class MainActivity : AppCompatActivity() {
             if (en.isNotEmpty() && cn.isNotEmpty()) {
                 val newWord = WordRepository.addWord(en, cn)
                 if (newWord == null) {
-                    Toast.makeText(this@MainActivity, "该英文单词已存在，禁止重复添加", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        this@MainActivity,
+                        "该英文单词已存在，禁止重复添加",
+                        Toast.LENGTH_SHORT
+                    ).show()
                     return@setOnClickListener
                 }
+
+                // 在这里生成复习计划
                 val firstPlan = ReviewPlan(
                     wordId = newWord.id,
                     nextReviewTime = System.currentTimeMillis() + getIntervalByStage(0),
@@ -189,16 +215,19 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "请输入单词ID", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
+
             val targetId = idStr.toIntOrNull()
             if (targetId == null) {
                 Toast.makeText(this, "ID格式错误", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
+
             val targetWord = WordRepository.findWordById(targetId)
             if (targetWord == null) {
                 Toast.makeText(this, "不存在该ID的单词", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
+
             AlertDialog.Builder(this)
                 .setTitle("确认删除")
                 .setMessage("确定要删除【${targetWord.id}: ${targetWord.english}|${targetWord.chinese}】吗？\n所有关联复习计划也会一并清除！")
@@ -220,9 +249,132 @@ class MainActivity : AppCompatActivity() {
             openFilePicker()
         }
 
+        btnOnlineQuery.setOnClickListener {
+            queryOnlineWord()
+        }
+
         showData()
         handler.post(checkReviewTask)
         handler.post(refreshUITask)
+    }
+
+    private fun queryOnlineWord() {
+        val word = etSearch.text.toString().trim()
+        if (word.isEmpty()) {
+            Toast.makeText(this, "请先输入英文单词", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        btnOnlineQuery.isEnabled = false
+        btnOnlineQuery.text = "查询中..."
+
+        networkExecutor.execute {
+            val result = try {
+                DictionaryApi.queryWord(word)
+            } catch (e: Exception) {
+                "网络请求失败：${e.message ?: "未知错误"}"
+            }
+
+            val shortMeaning = extractShortMeaning(result)
+
+            // 中文翻译也放在子线程执行
+            val chineseMeaning = if (shortMeaning.isNotBlank()) {
+                DictionaryApi.translateToChinese(shortMeaning)
+            } else {
+                ""
+            }
+
+            runOnUiThread {
+                btnOnlineQuery.isEnabled = true
+                btnOnlineQuery.text = "联网查询单词"
+                showOnlineResult(word, result, shortMeaning, chineseMeaning)
+            }
+        }
+    }
+
+    private fun showOnlineResult(
+        word: String,
+        result: String,
+        shortMeaning: String,
+        chineseMeaning: String
+    ) {
+        onlineResult = result
+
+        // 重新查询时，取消上一次的 5 秒计时
+        handler.removeCallbacks(clearOnlineResultTask)
+        handler.postDelayed(clearOnlineResultTask, 5000)
+
+        val resultViewId = resources.getIdentifier(
+            "tvResult",
+            "id",
+            packageName
+        )
+
+        val resultView = if (resultViewId != 0) {
+            findViewById<TextView?>(resultViewId)
+        } else {
+            null
+        }
+
+        if (resultView != null) {
+            resultView.text = result
+        } else {
+            showData()
+        }
+
+        // 自动填入英文输入框
+        etEn.setText(word)
+
+        // 优先填入中文翻译；翻译失败时保留英文释义
+        if (chineseMeaning.isNotBlank()) {
+            etCn.setText(chineseMeaning)
+            onlineResult =
+                onlineResult.orEmpty() +
+                        "\n\n【中文释义】$chineseMeaning"
+        } else if (shortMeaning.isNotBlank()) {
+            etCn.setText(shortMeaning)
+            onlineResult =
+                onlineResult.orEmpty() +
+                        "\n\n【翻译失败】已保留英文释义，请检查模拟器网络或翻译接口。"
+        }
+
+        Toast.makeText(this, "查询完成，确认后点击“添加”", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun extractShortMeaning(result: String): String {
+        val meanings = mutableListOf<String>()
+        var currentPos = ""
+
+        for (line in result.lines()) {
+            val trimmed = line.trim()
+
+            if (trimmed.startsWith("【") && trimmed.endsWith("】")) {
+                currentPos = trimmed
+                continue
+            }
+
+            if (trimmed.matches(Regex("^\\d+\\..*"))) {
+                val meaning = trimmed
+                    .replace(Regex("^\\d+\\.\\s*"), "")
+                    .split("   例句：")
+                    .first()
+                    .trim()
+
+                val prefix = if (currentPos.isNotBlank()) {
+                    "$currentPos "
+                } else {
+                    ""
+                }
+
+                meanings.add(prefix + meaning)
+
+                if (meanings.size >= 2) {
+                    break
+                }
+            }
+        }
+
+        return meanings.joinToString("；")
     }
 
     private fun exportWordToTxt() {
@@ -232,6 +384,7 @@ class MainActivity : AppCompatActivity() {
             val fileName = if (isFullMode) "word_full.txt" else "word_list.txt"
             val outFile = File(downloadDir, fileName)
             val sdf = SimpleDateFormat("HH:mm:ss", Locale.US)
+
             FileOutputStream(outFile).bufferedWriter().use { writer ->
                 if (isFullMode) {
                     WordRepository.planList.forEach { plan ->
@@ -248,6 +401,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
+
             runOnUiThread {
                 Toast.makeText(this@MainActivity, "导出成功！Download/$fileName", Toast.LENGTH_LONG).show()
             }
@@ -323,9 +477,17 @@ class MainActivity : AppCompatActivity() {
         val sortedPlans = WordRepository.planList.sortedBy { it.nextReviewTime }
 
         val sb = StringBuilder()
+
+        if (!onlineResult.isNullOrBlank()) {
+            sb.append("====联网查询结果====\n")
+            sb.append(onlineResult)
+            sb.append("\n\n")
+        }
+
         sb.append("====统计====\n")
         sb.append("单词总数：$totalWord ｜ 待复习：$pendingReview\n")
         sb.append("\n====单词列表====\n")
+
         if (filterWords.isEmpty()) {
             sb.append("无匹配单词\n")
         } else {
@@ -350,6 +512,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+
         tvInfo.text = sb.toString()
     }
 
@@ -357,5 +520,7 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
         handler.removeCallbacks(checkReviewTask)
         handler.removeCallbacks(refreshUITask)
+        handler.removeCallbacks(clearOnlineResultTask)
+        networkExecutor.shutdown()
     }
 }
